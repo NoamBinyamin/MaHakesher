@@ -11,6 +11,8 @@ import uuid
 import mimetypes
 import hashlib
 import secrets
+import base64
+import sys
 from urllib.parse import urlparse, parse_qs, unquote
 from datetime import datetime, timezone, timedelta
 
@@ -27,6 +29,25 @@ PORT = int(os.environ.get('PORT', 8000))
 FRONTEND_DIR = os.path.join(_BASE_DIR, 'frontend')
 USERS_FILE   = os.path.join(_BASE_DIR, 'users.json')
 SESSIONS_FILE = os.path.join(_BASE_DIR, 'sessions.json')
+
+# Map background image — stored as a plain file (map_background.<ext>) next to
+# data.json rather than inside it, since it's binary; the extension is looked
+# up dynamically since it depends on whatever image type was last uploaded.
+MAP_BG_PREFIX = 'map_background'
+MAP_BG_MAX_BYTES = 15 * 1024 * 1024
+_MAP_BG_MIME_EXT = {
+    'image/png': 'png',
+    'image/jpeg': 'jpg',
+    'image/jpg': 'jpg',
+    'image/webp': 'webp',
+}
+
+def _find_map_background_file():
+    """Return the path to the current background image file, or None."""
+    for fname in os.listdir(_BASE_DIR):
+        if fname.startswith(MAP_BG_PREFIX + '.'):
+            return os.path.join(_BASE_DIR, fname)
+    return None
 
 # Sessions persist across restarts (token → {username, role, owner, last_ping})
 _sessions = {}
@@ -366,6 +387,8 @@ class RadioManagerHandler(http.server.SimpleHTTPRequestHandler):
             return self.handle_hierarchy()
         elif path == '/api/links':
             return self.handle_get_links()
+        elif path == '/api/map_background_image':
+            return self.handle_get_map_background_image()
         elif path == '/api/users':
             return self.handle_get_users()
         elif path == '/api/version':
@@ -461,6 +484,8 @@ class RadioManagerHandler(http.server.SimpleHTTPRequestHandler):
         elif path.startswith('/api/config/devices/'):
             device_id = path.split('/')[-1]
             return self.handle_update_device(device_id, post_data)
+        elif path == '/api/config/map_background':
+            return self.handle_save_map_background(post_data)
         elif path == '/api/sectors':
             return self.handle_create_sector(post_data)
         elif path == '/api/sites':
@@ -558,6 +583,10 @@ class RadioManagerHandler(http.server.SimpleHTTPRequestHandler):
                 return self.send_json_response(403, {'error': 'Admin access required'})
             annotation_id = path.split('/')[-1]
             return self.handle_delete_timeline_annotation(annotation_id)
+        elif path == '/api/config/map_background':
+            if self._request_role != 'admin':
+                return self.send_json_response(403, {'error': 'Admin access required'})
+            return self.handle_delete_map_background()
         else:
             return self.send_json_response(404, {'error': 'Endpoint not found'})
 
@@ -978,6 +1007,105 @@ class RadioManagerHandler(http.server.SimpleHTTPRequestHandler):
         save_data(data)
         self._audit('delete', 'device', device_id, {'name': device_name})
         return self.send_json_response(200, {'message': 'Deleted'})
+
+    # ==================== Config: Map Background ====================
+
+    def handle_save_map_background(self, post_data):
+        """POST /api/config/map_background — admin only.
+        Stores a two-point-calibrated background image for the schematic Map tab.
+        Calibration points are (px, py) as fractions [0,1] of the image's natural
+        size, each paired with the real-world (easting, northing) it represents —
+        no basemap/projection involved, same as the rest of the Map tab.
+
+        A lightweight {disable: true} payload instead hides the bundled default
+        world map (config.map_background = 'none') without touching any image file."""
+        if post_data.get('disable'):
+            data = load_data()
+            data['config']['map_background'] = 'none'
+            save_data(data)
+            self._audit('update', 'map_background', details={'hidden': True})
+            return self.send_json_response(200, {'map_background': 'none'})
+
+        image_b64 = post_data.get('image_base64')
+        mime_type = (post_data.get('mime_type') or '').lower()
+        if not image_b64:
+            return self.send_json_response(400, {'error': 'image_base64 is required'})
+        ext = _MAP_BG_MIME_EXT.get(mime_type)
+        if not ext:
+            return self.send_json_response(400, {'error': 'Unsupported image type. Use PNG, JPEG, or WebP.'})
+
+        def _num(v):
+            try:
+                return float(v)
+            except (TypeError, ValueError):
+                return None
+
+        point1 = post_data.get('point1') or {}
+        point2 = post_data.get('point2') or {}
+        p1 = {k: _num(point1.get(k)) for k in ('px', 'py', 'easting', 'northing')}
+        p2 = {k: _num(point2.get(k)) for k in ('px', 'py', 'easting', 'northing')}
+        if any(v is None for v in list(p1.values()) + list(p2.values())):
+            return self.send_json_response(400, {'error': 'Both calibration points require numeric px, py, easting, and northing'})
+        if not (0 <= p1['px'] <= 1 and 0 <= p1['py'] <= 1 and 0 <= p2['px'] <= 1 and 0 <= p2['py'] <= 1):
+            return self.send_json_response(400, {'error': 'Point coordinates must be image fractions between 0 and 1'})
+        if abs(p1['px'] - p2['px']) < 0.02 or abs(p1['py'] - p2['py']) < 0.02:
+            return self.send_json_response(400, {'error': 'The two calibration points are too close together on the image'})
+        if abs(p1['easting'] - p2['easting']) < 1 or abs(p1['northing'] - p2['northing']) < 1:
+            return self.send_json_response(400, {'error': 'The two calibration points map to nearly the same real-world location'})
+
+        try:
+            image_bytes = base64.b64decode(image_b64, validate=True)
+        except Exception:
+            return self.send_json_response(400, {'error': 'Invalid image data'})
+        if len(image_bytes) > MAP_BG_MAX_BYTES:
+            return self.send_json_response(400, {'error': f'Image too large (max {MAP_BG_MAX_BYTES // (1024*1024)} MB)'})
+
+        old_path = _find_map_background_file()
+        if old_path and os.path.exists(old_path):
+            os.remove(old_path)
+
+        target_path = os.path.join(_BASE_DIR, f'{MAP_BG_PREFIX}.{ext}')
+        tmp_path = f'{target_path}.tmp-{os.getpid()}'
+        with open(tmp_path, 'wb') as f:
+            f.write(image_bytes)
+        os.replace(tmp_path, target_path)
+
+        data = load_data()
+        data['config']['map_background'] = {'ext': ext, 'point1': p1, 'point2': p2}
+        save_data(data)
+        self._audit('update', 'map_background', details={'ext': ext})
+        self._server_log('🗺️', 'Map background image updated')
+        return self.send_json_response(200, data['config']['map_background'])
+
+    def handle_delete_map_background(self):
+        """DELETE /api/config/map_background — admin only"""
+        old_path = _find_map_background_file()
+        if old_path and os.path.exists(old_path):
+            os.remove(old_path)
+        data = load_data()
+        had_one = 'map_background' in data['config']
+        data['config'].pop('map_background', None)
+        save_data(data)
+        if had_one:
+            self._audit('delete', 'map_background', details={})
+        return self.send_json_response(200, {'message': 'Deleted'})
+
+    def handle_get_map_background_image(self):
+        """GET /api/map_background_image"""
+        path = _find_map_background_file()
+        if not path or not os.path.exists(path):
+            return self.send_json_response(404, {'error': 'No background image set'})
+        mime_type, _ = mimetypes.guess_type(path)
+        if mime_type is None:
+            mime_type = 'application/octet-stream'
+        with open(path, 'rb') as f:
+            content = f.read()
+        self.send_response(200)
+        self.send_header('Content-Type', mime_type)
+        self.send_header('Content-Length', len(content))
+        self.send_header('Cache-Control', 'no-store')
+        self.end_headers()
+        self.wfile.write(content)
 
     def handle_create_sector(self, post_data):
         """POST /api/sectors"""
@@ -2056,6 +2184,14 @@ class RadioManagerHandler(http.server.SimpleHTTPRequestHandler):
 # ==================== Server Startup ====================
 
 if __name__ == '__main__':
+    # Console logs contain emoji and Hebrew. On Windows, redirected output
+    # defaults to a legacy codepage and print() would crash the server.
+    for _stream in (sys.stdout, sys.stderr):
+        try:
+            _stream.reconfigure(encoding='utf-8', errors='replace')
+        except (AttributeError, ValueError):
+            pass
+
     # Create frontend directory if it doesn't exist
     os.makedirs(FRONTEND_DIR, exist_ok=True)
 

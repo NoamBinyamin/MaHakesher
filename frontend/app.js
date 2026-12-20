@@ -69,6 +69,7 @@ function toggleDarkMode() {
   if (window.performSearch) performSearch();
   if (window.renderOwnerFreqsTab) renderOwnerFreqsTab();
   if (window._renderUsersSection) _renderUsersSection();
+  if (window.renderMapTab) renderMapTab();
   _updateUserButton();
 }
 
@@ -116,6 +117,9 @@ function setupTabNavigation() {
       }
       if (tabName === "timeline") {
         if (window.renderTimelineTab) renderTimelineTab();
+      }
+      if (tabName === "map") {
+        if (window.renderMapTab) renderMapTab();
       }
       if (tabName === "preferences") {
         if (window.renderPreferencesTab) renderPreferencesTab();

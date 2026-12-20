@@ -1,5 +1,27 @@
 // ==================== Site Modal ====================
 
+// Soft, non-blocking feedback on the free-text UTM coordinates field — reuses
+// the same parser the Map tab uses to plot sites, so admins can tell up front
+// whether what they typed will actually place a pin.
+function checkSiteCoordinatesFormat() {
+  const hint = document.getElementById("siteCoordinatesHint");
+  if (!hint) return;
+  const value = (document.getElementById("siteCoordinates")?.value || "").trim();
+  if (!value) {
+    hint.style.display = "none";
+    return;
+  }
+  const parsed = window.parseUtmCoordinates ? parseUtmCoordinates(value) : null;
+  hint.style.display = "block";
+  if (parsed) {
+    hint.style.color = "var(--success-color)";
+    hint.innerHTML = `<i class="fa-solid fa-circle-check" style="margin-right: 0.3rem"></i>${escapeHTML(t("site.utmHint.valid"))}`;
+  } else {
+    hint.style.color = "var(--warning-color)";
+    hint.innerHTML = `<i class="fa-solid fa-triangle-exclamation" style="margin-right: 0.3rem"></i>${escapeHTML(t("site.utmHint.invalid"))}`;
+  }
+}
+
 function openSiteModal(siteId) {
   const site = window.appState.sites.find((s) => s.id === siteId);
   document.getElementById("siteId").value = site.id;
@@ -10,6 +32,7 @@ function openSiteModal(siteId) {
   document.getElementById("siteType").value = site.site_type;
   document.getElementById("siteModalTitle").textContent = t("site.editTitle");
   document.getElementById("deleteSiteBtn").style.display = "block";
+  checkSiteCoordinatesFormat();
   openModal("siteModal");
 }
 
@@ -53,6 +76,8 @@ async function saveSite() {
     closeSiteModal();
     await loadAllData();
     renderOverview();
+    if (window.renderMapTab && document.getElementById("map")?.classList.contains("active"))
+      renderMapTab();
   }).catch(() => showNotification(t("notify.siteSaveFailed"), "error"));
 }
 
@@ -67,6 +92,8 @@ async function deleteSite() {
     await loadAllData();
     populateSelects();
     renderOverview();
+    if (window.renderMapTab && document.getElementById("map")?.classList.contains("active"))
+      renderMapTab();
   } catch (error) {
     showNotification(t("notify.siteDeleteFailed"), "error");
   }
@@ -81,6 +108,7 @@ function openAddSiteModalForSector(sectorId) {
   document.getElementById("siteType").value = "Fixed";
   document.getElementById("siteModalTitle").textContent = t("site.addTitle");
   document.getElementById("deleteSiteBtn").style.display = "none";
+  checkSiteCoordinatesFormat();
   openModal("siteModal");
 }
 
@@ -90,3 +118,4 @@ window.closeSiteModal = closeSiteModal;
 window.saveSite = saveSite;
 window.deleteSite = deleteSite;
 window.openAddSiteModalForSector = openAddSiteModalForSector;
+window.checkSiteCoordinatesFormat = checkSiteCoordinatesFormat;

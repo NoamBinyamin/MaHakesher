@@ -189,3 +189,13 @@ window.deleteOwner = deleteOwner;
 window.createDevice = createDevice;
 window.updateDevice = updateDevice;
 window.deleteDevice = deleteDevice;
+
+async function saveMapBackground(payload) {
+  return apiCall("/config/map_background", "POST", payload);
+}
+async function deleteMapBackground() {
+  return apiCall("/config/map_background", "DELETE");
+}
+
+window.saveMapBackground = saveMapBackground;
+window.deleteMapBackground = deleteMapBackground;

@@ -24,6 +24,10 @@
       if (localStorage.getItem("mahakesher-dark") === "1") {
         document.documentElement.classList.add("dark");
       }
+      // Text direction follows the UI language (Hebrew → RTL, English → LTR)
+      var _lang = localStorage.getItem("mahakesher-lang") || "he";
+      document.documentElement.lang = _lang;
+      document.documentElement.dir = _lang === "he" ? "rtl" : "ltr";
       document.documentElement.style.opacity = "0";
     </script>
   </head>
@@ -33,6 +37,7 @@
         <h1
           class="navbar-title"
           id="appTitle"
+          dir="rtl"
           onclick="_eggClick()"
           style="cursor: default; user-select: none"
         >
@@ -91,6 +96,9 @@
           data-i18n="tab.overview"
         >
           Overview
+        </button>
+        <button class="tab-button" data-tab="map" data-i18n="tab.map">
+          Map
         </button>
         <button class="tab-button" data-tab="missions" data-i18n="tab.missions">
           Missions
@@ -280,6 +288,24 @@
               <!-- Populated by JavaScript -->
             </tbody>
           </table>
+        </div>
+      </div>
+
+      <!-- Map Tab -->
+      <div id="map" class="tab-content">
+        <div class="tab-header">
+          <h2 data-i18n="map.title">
+            <i
+              class="fa-solid fa-map-location-dot"
+              style="color: var(--primary-color); margin-left: 0.5rem"
+            ></i>
+            Site Map
+          </h2>
+        </div>
+        <div class="missions-container">
+          <div id="mapContent">
+            <!-- Populated by tabs/map.js -->
+          </div>
         </div>
       </div>
 
@@ -1413,6 +1439,7 @@
                 id="siteCoordinates"
                 data-i18n-placeholder="site.utmPlaceholder"
                 placeholder="e.g., 31U ES 500000 4500000"
+                oninput="checkSiteCoordinatesFormat()"
               />
               <small
                 style="
@@ -1429,6 +1456,10 @@
                   >Format: Zone Letter + Easting Northing</span
                 >
               </small>
+              <small
+                id="siteCoordinatesHint"
+                style="display: none; margin-top: 0.35rem"
+              ></small>
             </div>
           </div>
 
@@ -3219,6 +3250,7 @@
     <script src="js/api.js"></script>
     <script src="js/selectors.js"></script>
     <script src="js/validators.js"></script>
+    <script src="js/utm.js"></script>
     <script src="js/inline-editor.js"></script>
     <script src="js/mission-helpers.js"></script>
 
@@ -3231,6 +3263,7 @@
 
     <!-- Tabs -->
     <script src="js/tabs/links.js"></script>
+    <script src="js/tabs/map.js"></script>
     <script src="js/tabs/ownerfreqs.js"></script>
     <script src="js/tabs/mission-actions.js"></script>
     <script src="js/tabs/missions.js"></script>

@@ -37,6 +37,12 @@ async function refreshAllData() {
   ) {
     refreshHistory();
   }
+  if (
+    window.renderMapTab &&
+    document.getElementById("map")?.classList.contains("active")
+  ) {
+    renderMapTab();
+  }
 }
 
 function _buildSyncMessage(entry) {

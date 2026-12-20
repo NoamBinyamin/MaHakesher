@@ -149,6 +149,7 @@ const BADGE_COLORS = {
   device: "#0d9488",
   user: "#6366f1",
   timeline_annotation: "#f59e0b",
+  map_background: "#0284c7",
 };
 
 function getBadgeLabel(entity_type) {
@@ -164,6 +165,7 @@ function getBadgeLabel(entity_type) {
     device: t("history.badge.device"),
     user: t("history.badge.user"),
     timeline_annotation: t("history.badge.timelineAnnotation"),
+    map_background: t("history.badge.mapBackground"),
   };
   return map[entity_type] || entity_type.replace(/_/g, " ");
 }
@@ -396,6 +398,8 @@ function describeTitle(entry) {
       }
       if (entity_type === "timeline_annotation")
         return t("history.update.timelineAnnotation");
+      if (entity_type === "map_background")
+        return t("history.update.mapBackground");
       return t("history.update.other", { type: entity_type });
     }
 
@@ -437,6 +441,8 @@ function describeTitle(entry) {
         return t("history.delete.device", { name: details.name });
       if (entity_type === "timeline_annotation")
         return t("history.delete.timelineAnnotation", { date: _fmtAnnotationDate(details.date) });
+      if (entity_type === "map_background")
+        return t("history.delete.mapBackground");
       return t("history.delete.other", { type: entity_type });
 
     case "start_mission":  return t("history.startMission",  { name: details.name });
@@ -573,7 +579,7 @@ function _matchesEntityFilter(e, filter) {
   if (filter === "site")        return (e.entity_type === "site" && !_isSectorLevel(e)) || _isSiteLevel(e);
   if (filter === "sector")      return e.entity_type === "sector" || _isSectorLevel(e);
   if (filter === "mission")     return e.entity_type === "mission" || e.entity_type === "archived_mission";
-  if (filter === "preferences") return e.entity_type === "owner" || e.entity_type === "device" || e.entity_type === "user" || e.entity_type === "full_backup";
+  if (filter === "preferences") return e.entity_type === "owner" || e.entity_type === "device" || e.entity_type === "user" || e.entity_type === "full_backup" || e.entity_type === "map_background";
   if (filter === "timeline")    return e.entity_type === "timeline_annotation";
   return e.entity_type === filter;
 }

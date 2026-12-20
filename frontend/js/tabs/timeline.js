@@ -98,7 +98,7 @@ function _tlShowTooltip(mission, e) {
 
   tip.innerHTML = `
     <div style="font-weight:700;font-size:0.9rem;margin-bottom:0.55rem;
-                border-right:3px solid ${ownerColor};padding-right:0.45rem;
+                border-inline-start:3px solid ${ownerColor};padding-inline-start:0.45rem;
                 white-space:nowrap;overflow:hidden;text-overflow:ellipsis;">
       ${escapeHTML(mission.name)}
     </div>
@@ -336,9 +336,15 @@ function _renderGantt(container, missions, toolbarActions) {
 
   const toX = (ms) => ((ms - chartStart) / _TL_DAY_MS) * DAY_W;
 
-  // Repeating vertical line every DAY_W pixels — 270deg so lines align from the RIGHT
+  // Time flows with the page direction: RTL (Hebrew) → day 0 on the right,
+  // LTR (English) → day 0 on the left. toX() is the distance from that start edge.
+  const rtl = document.documentElement.dir !== "ltr";
+  const START = rtl ? "right" : "left"; // edge where the time axis begins
+  const END = rtl ? "left" : "right";
+
+  // Repeating vertical line every DAY_W pixels, aligned from the start edge
   const dayLineBg =
-    `repeating-linear-gradient(270deg,` +
+    `repeating-linear-gradient(${rtl ? 270 : 90}deg,` +
     ` transparent 0px, transparent ${DAY_W - 1}px,` +
     ` ${c.dayLine} ${DAY_W - 1}px, ${c.dayLine} ${DAY_W}px)`;
 
@@ -368,13 +374,12 @@ function _renderGantt(container, missions, toolbarActions) {
   }
 
   // ── Outer two-panel wrapper ───────────────────────────────────────────────
-  // direction: rtl → labelsPanel (first child) sits on the RIGHT
-  //                   scrollArea (second child) sits on the LEFT
+  // labelsPanel (first child) sits on the start side, scrollArea beside it
   const gantt = document.createElement("div");
   gantt.className = "timeline-gantt";
   gantt.style.cssText = `
     display: flex;
-    direction: rtl;
+    direction: ${rtl ? "rtl" : "ltr"};
     position: relative;
     border: 1px solid ${c.borderHdr};
     border-radius: var(--border-radius-sm);
@@ -382,15 +387,15 @@ function _renderGantt(container, missions, toolbarActions) {
     background: ${c.bgPanel};
   `;
 
-  // ── Labels panel (RIGHT – always visible, never scrolls) ──────────────────
+  // ── Labels panel (start side – always visible, never scrolls) ─────────────
   const labelsPanel = document.createElement("div");
   labelsPanel.className = "timeline-labels-panel";
   labelsPanel.style.cssText = `
     width: ${_TL_LABEL_W}px;
     min-width: ${_TL_LABEL_W}px;
     flex-shrink: 0;
-    direction: rtl;
-    border-left: 2px solid ${c.borderHdr};
+    direction: ${rtl ? "rtl" : "ltr"};
+    border-${END}: 2px solid ${c.borderHdr};
     z-index: 2;
     background: ${c.bgPanel};
   `;
@@ -432,8 +437,8 @@ function _renderGantt(container, missions, toolbarActions) {
 
     const inner = document.createElement("div");
     inner.style.cssText = `
-      border-right: 4px solid ${ownerColor};
-      padding-right: 0.5rem;
+      border-${START}: 4px solid ${ownerColor};
+      padding-${START}: 0.5rem;
       overflow: hidden;
       width: 100%;
     `;
@@ -467,7 +472,7 @@ function _renderGantt(container, missions, toolbarActions) {
 
   gantt.appendChild(labelsPanel);
 
-  // ── Scroll area (LEFT – grows with days, scrolls horizontally) ────────────
+  // ── Scroll area (grows with days, scrolls horizontally) ───────────────────
   const scrollArea = document.createElement("div");
   scrollArea.className = "timeline-scroll-area";
   scrollArea.style.cssText = `
@@ -498,11 +503,10 @@ function _renderGantt(container, missions, toolbarActions) {
     border-bottom: 2px solid ${c.borderHdr};
   `;
 
-  // Label every day, centered in its column (RTL: day 0 is rightmost), DD/MM/YY format
+  // Label every day, centered in its column (day 0 at the start edge), DD/MM/YY format
   for (let d = 0; d < numDays; d++) {
-    // In RTL layout day d occupies right: d*DAY_W .. (d+1)*DAY_W
-    // Center from left = totalW - (d + 0.5) * DAY_W
-    const cx = totalW - (d + 0.5) * DAY_W;
+    // Day d occupies START: d*DAY_W .. (d+1)*DAY_W; cx is its center from the left
+    const cx = rtl ? totalW - (d + 0.5) * DAY_W : (d + 0.5) * DAY_W;
     const dayDate = new Date(chartStart + d * _TL_DAY_MS);
 
     const lbl = document.createElement("div");
@@ -558,7 +562,7 @@ function _renderGantt(container, missions, toolbarActions) {
     bar.className = `timeline-bar${isPlanned ? " timeline-bar-planned" : ""}`;
     bar.style.cssText = `
       position: absolute;
-      right: ${barX}px;
+      ${START}: ${barX}px;
       width: ${barW}px;
       top: 10px;
       bottom: 10px;
@@ -566,7 +570,7 @@ function _renderGantt(container, missions, toolbarActions) {
       border-radius: 5px;
       display: flex;
       align-items: center;
-      direction: rtl;
+      direction: ${rtl ? "rtl" : "ltr"};
       padding: 0 0.5rem;
       gap: 0.3rem;
       overflow: hidden;
@@ -616,7 +620,7 @@ function _renderGantt(container, missions, toolbarActions) {
     if (barW >= 60) {
       const badge = document.createElement("span");
       badge.className = "timeline-device-badge";
-      badge.style.marginLeft = "auto";
+      badge.style.marginInlineEnd = "auto";
       badge.textContent = `📡 ${reqCount}`;
       bar.appendChild(badge);
     }
@@ -650,11 +654,11 @@ function _renderGantt(container, missions, toolbarActions) {
     markerLine.className = "tl-annotation-line";
     markerLine.style.cssText = `
       position: absolute;
-      right: ${x}px;
+      ${START}: ${x}px;
       top: ${_TL_AXIS_H}px;
       bottom: 0;
       width: 0;
-      border-right: 2px dashed ${markerColor};
+      border-${START}: 2px dashed ${markerColor};
       z-index: 15;
       pointer-events: none;
     `;
@@ -664,9 +668,9 @@ function _renderGantt(container, missions, toolbarActions) {
     flag.className = "tl-annotation-flag";
     flag.style.cssText = `
       position: absolute;
-      right: ${x}px;
+      ${START}: ${x}px;
       top: ${_TL_AXIS_H}px;
-      transform: translate(50%, -50%);
+      transform: translate(${rtl ? "50%" : "-50%"}, -50%);
       z-index: 16;
       cursor: pointer;
     `;
@@ -683,12 +687,12 @@ function _renderGantt(container, missions, toolbarActions) {
   });
 
   // ── "Now" indicator – appended LAST so it renders on top of everything ────
-  const nowX = toX(now); // distance from the RIGHT edge (same scale as bars)
+  const nowX = toX(now); // distance from the start edge (same scale as bars)
   if (nowX >= 0 && nowX <= totalW) {
     const nowLine = document.createElement("div");
     nowLine.style.cssText = `
       position: absolute;
-      right: ${nowX}px;
+      ${START}: ${nowX}px;
       top: 0;
       bottom: 0;
       width: 2px;
@@ -719,12 +723,12 @@ function _renderGantt(container, missions, toolbarActions) {
   gantt.appendChild(scrollArea);
   container.appendChild(gantt);
 
-  // Scrolls so "now" sits ~30% from the right (70% from the left) of the viewport.
-  // nowX is distance from the right edge; "now" sits at (totalW - nowX) from the left.
+  // Scrolls so "now" sits ~30% from the start edge of the viewport,
+  // leaving most of the visible area for upcoming days.
   const scrollToNow = () => {
     const visW = scrollArea.clientWidth || 600;
-    const nowLeft = totalW - nowX; // physical left position of the line
-    const target = nowLeft - visW * 0.7; // scroll so "now" is 70 % from left
+    const nowLeft = rtl ? totalW - nowX : nowX; // physical left position of the line
+    const target = nowLeft - visW * (rtl ? 0.7 : 0.3);
     scrollArea.scrollLeft = Math.max(0, Math.min(totalW - visW, target));
   };
 
@@ -852,7 +856,7 @@ function _tlShowAnnotationTooltip(dateStr, annotations, e) {
   const tooltipColor = annotations[0]?.color || '#f59e0b';
   tip.innerHTML = `
     <div style="font-weight:700;font-size:0.9rem;margin-bottom:0.4rem;
-                border-right:3px solid ${tooltipColor};padding-right:0.45rem;">
+                border-inline-start:3px solid ${tooltipColor};padding-inline-start:0.45rem;">
       📅 ${escapeHTML(_tlFormatDateOnly(dateStr))}
     </div>
     ${itemsHtml}
